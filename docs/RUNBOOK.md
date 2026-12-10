@@ -79,4 +79,10 @@ La ingesta tiene el candado: si perfil o publicaciones fallan, no toca la base.
   seguidores dic = **598**, reproducciones de los 3 videos, 2 colaboraciones (@b.eats___, @alessandrolopezt_).
   Meses con contenido: jun (6), jul (1), nov (1); ago/sep/oct/dic sin publicaciones.
 - **Decisión 10-dic:** el selector de meses muestra **solo meses con publicaciones** (jun, jul, nov hoy).
-- **Pendiente:** diseño con aprobación de Kevin (Fase 6), build del HTML, PDF por mes y rutina mensual (Fase 7).
+- **Fase 6 (10-dic-2026):** diseño y build listos (`scripts/build.py` hornea `index.html` desde la base).
+  Paleta sirope/mantequilla sobre #A8551A, tipografía Fraunces + Hanken Grotesk, logo Catorce Días (D14S) y
+  Datalítica. Panorama solo típicas, atípicas con la regla, colaboraciones aparte (vistas reales). Miniaturas
+  en `assets/thumbs/`. Publicado en la URL (noindex) **pendiente de aprobación de diseño por Kevin**.
+- **Pendiente:** aprobación de diseño de Kevin, PDF por mes con Playwright y rutina mensual (Fase 7).
+
+Build:  `python3 scripts/build.py`  (regenera index.html desde la base; luego commit/push).
