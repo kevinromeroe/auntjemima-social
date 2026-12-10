@@ -6,7 +6,9 @@ Nosotros: **Datalítica**. Cliente que paga: **Catorce Días** (agencia). Modelo
 
 - Repo: `github.com/kevinromeroe/auntjemima-social` (público; GitHub Pages lo exige).
 - Dominio: `auntjemima.datalitica.com.co` — **CNAME lo agrega Kevin en la 2ª iteración** (aún no configurado).
-- Supabase: proyecto **nuevo y separado** (pendiente de crear). `CLIENT_ID = auntjemima`, TZ `America/Bogota`.
+- Base de datos: **PostgreSQL local en el OptiPlex** (base `auntjemima`, `CLIENT_ID = auntjemima`). Única fuente;
+  la página se hornea al construir y no consulta la base en vivo. Entra al backup nocturno (restic). Sin Supabase.
+  Esquema en `db/schema.sql`. Conexión local por auth peer (`postgresql:///auntjemima`), sin claves en el repo.
 - Cuenta: solo Instagram `@auntjemimacol` (~598 seguidores, verificado 10-dic-2026).
 - Período: 1-jun-2026 → corte de diciembre (diciembre = mes en curso, corte 10-dic; cierre definitivo en enero).
 
@@ -40,7 +42,7 @@ Por cuenta: seguidores exactos al cierre de cada mes (nunca redondeados).
 
 ## Operación mensual (orden importa)
 1. Captura en el OptiPlex (mensual + a pedido).
-2. Ingesta a Supabase (si la captura falló, no toca la base).
+2. Ingesta a la base local `auntjemima` (si la captura falló, no toca la base).
 3. Build del HTML.
 4. Render del PDF (uno por mes).
 5. Verificar `auntjemima.datalitica.com.co/YYYY-MM/`.
@@ -55,13 +57,13 @@ Por cuenta: seguidores exactos al cierre de cada mes (nunca redondeados).
 ## Pendiente de Kevin (no lo hace Claude)
 - [ ] 2ª iteración: configurar el **CNAME** (`auntjemima.datalitica.com.co → kevinromeroe.github.io`) y activar
       *Enforce HTTPS* en GitHub Pages.
-- [ ] Crear el **proyecto de Supabase** nuevo y poner los *secrets* del repo (`SUPABASE_URL`,
-      `SUPABASE_SERVICE_KEY`). Claude no escribe claves.
 - [ ] Aprobar **paleta y tipografía** (Fase 6) antes de aplicarlas y publicar.
 - [ ] Validar la **calidad del PDF** por mes.
 - [ ] Confirmar contacto de la agencia para este proyecto.
 
 ## Estado
-- **Fase 1–2 (10-dic-2026):** repo creado y estructura base montada (sin CNAME, sin Apify, sin "diagnóstico",
-  pestañas Facebook/TikTok listas pero desactivadas). Pendiente: Supabase, captura, backfill, diseño, PDF.
-- Falta agregar `auntjemima` a `NOMBRES` en `~/ops/visitas.py` cuando el sitio se publique.
+- **Fase 1–2 (10-dic-2026):** repo creado, estructura base, DNS + `CNAME`, GitHub Pages en línea con HTTPS
+  (`https://auntjemima.datalitica.com.co`, `noindex`). Sin Apify, sin "diagnóstico", FB/TikTok listas pero off.
+- **Fase 3 (10-dic-2026):** base **PostgreSQL local `auntjemima`** creada con el esquema (`db/schema.sql`);
+  cuenta `@auntjemimacol` registrada. `auntjemima` agregado a `NOMBRES` en `~/ops/visitas.py`.
+- **Pendiente:** captura en el OptiPlex (Fase 4), backfill jun–dic (Fase 5), diseño (Fase 6), PDF y rutina (Fase 7).

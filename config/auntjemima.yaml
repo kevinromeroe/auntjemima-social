@@ -31,6 +31,14 @@ client:
     domain: auntjemima.datalitica.com.co   # CNAME lo agrega Kevin en la 2ª iteración
     output_path: index.html
 
+# Base de datos: PostgreSQL LOCAL en el OptiPlex (no Supabase).
+# Es la única fuente; la página se hornea al construir y no consulta la base en vivo.
+# Entra al backup nocturno (restic). Esquema en db/schema.sql.
+database:
+  engine: postgresql_local
+  name: auntjemima
+  dsn: "postgresql:///auntjemima"   # auth peer local, sin clave en el repo
+
 # Cuentas por red. Hoy solo Instagram; el código deja listas las demás (enabled: false).
 accounts:
   - network: instagram

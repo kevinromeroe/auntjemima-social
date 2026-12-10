@@ -1,8 +1,9 @@
 -- =============================================================
 -- Esquema del dashboard de redes de Aunt Jemima (Datalítica / Catorce Días)
--- Proyecto Supabase NUEVO y separado. CLIENT_ID = 'auntjemima'. TZ America/Bogota.
--- BORRADOR Fase 3: se revisa y se aplica cuando se cree el proyecto Supabase.
--- Modelado sobre Comapan/SendWave; captura SIN Apify (OptiPlex).
+-- PostgreSQL LOCAL en el OptiPlex. Base: "auntjemima". CLIENT_ID = 'auntjemima'.
+-- Es la única fuente de datos; la página web se hornea al construir (no consulta en vivo).
+-- Los datos entran al backup nocturno (restic). Modelado sobre Comapan; captura SIN Apify (OptiPlex).
+-- Crear:  createdb auntjemima && psql -d auntjemima -f db/schema.sql
 -- =============================================================
 
 -- Cuentas (una fila por red). Hoy solo Instagram; FB/TikTok listas para después.
