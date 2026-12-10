@@ -1,0 +1,20 @@
+# Datos crudos de captura (viven en el OptiPlex, nunca en GitHub)
+crudos/
+datos/
+raw/
+*.raw.json
+
+# Secrets (las claves las guarda Kevin en ~/ops/secrets/ops.env y en GitHub Secrets)
+.env
+.env.local
+.env.*.local
+
+# Entorno Python
+.venv/
+__pycache__/
+*.pyc
+
+# Sistema
+.DS_Store
+Thumbs.db
+*.log

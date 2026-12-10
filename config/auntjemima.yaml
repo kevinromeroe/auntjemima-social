@@ -1,0 +1,72 @@
+# =============================================================
+# Configuración del proyecto Aunt Jemima
+# Cliente que paga: Catorce Días Colombia S.A.S. (agencia)
+# Marca analizada: Aunt Jemima (Alimentos Polar Colombia)
+# Nosotros: Datalítica
+# =============================================================
+
+client:
+  id: auntjemima
+  brand: Aunt Jemima
+  brand_owner: Alimentos Polar Colombia
+  agency:
+    name: Catorce Días Colombia S.A.S.
+    nit: "901732649-9"
+    # TODO Kevin: confirmar contacto específico para Aunt Jemima
+    contact_email: ""
+    contact_phone: ""
+
+  # Cadencia del reporte
+  cycle: mensual
+  cron_utc: "0 11 1 * *"        # día 1 de cada mes, 06:00 Bogotá
+
+  # Ventana histórica: desde el 1-jun-2026
+  period_start: "2026-06-01"
+  # Diciembre 2026 es "mes en curso" (corte 10-dic, cierre definitivo en enero)
+  current_month_partial: true
+
+  deploy:
+    repo: kevinromeroe/auntjemima-social
+    branch: main
+    domain: auntjemima.datalitica.com.co   # CNAME lo agrega Kevin en la 2ª iteración
+    output_path: index.html
+
+# Cuentas por red. Hoy solo Instagram; el código deja listas las demás (enabled: false).
+accounts:
+  - network: instagram
+    handle: auntjemimacol
+    url: https://www.instagram.com/auntjemimacol/
+    enabled: true
+  - network: facebook
+    handle: ""
+    url: ""
+    enabled: false
+  - network: tiktok
+    handle: ""
+    url: ""
+    enabled: false
+
+# Captura: TODO en el OptiPlex, SIN Apify (esquema del worker Creator Scorecard).
+capture:
+  source: optiplex          # nunca apify
+  scripts:
+    perfil_publicaciones_comentarios: fichas-creadores/scripts/ig_sin_sesion.py
+    reproducciones_reels: ops/influencers/ig_vistas.py
+    colaboraciones: fichas-creadores/scripts/detectar_colaboraciones.py
+  # Reproducciones solo existen en reels/videos; fotos y carruseles no tienen (no es dato faltante).
+  # Seguidores: exactos al cierre desde diciembre 2026; jun–nov quedan "n/d" (IG no los da hacia atrás).
+  seguidores_historicos: nd_antes_de_dic
+
+# Reglas de negocio (iguales a Comapan)
+business_rules:
+  atipico_multiplo_mediana: 5     # engagement > 5× mediana del período, piso 5
+  atipico_piso: 5
+  ranking_delta: absoluto         # ranking = cambio absoluto vs mes anterior
+  kpis_panorama: porcentaje       # KPIs del panorama en %
+  solo_datos_propios: true        # nunca exportes del cliente
+
+# Diseño (Fase 6 — se aprueba con Kevin antes de aplicar)
+design:
+  base_color: "#A8551A"
+  palette: pendiente_aprobacion   # sacada de IG + empaque de Aunt Jemima
+  agency_logo: assets/logo-14dias.svg

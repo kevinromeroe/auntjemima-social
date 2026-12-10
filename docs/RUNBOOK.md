@@ -1,0 +1,67 @@
+# RUNBOOK · Dashboard de redes de Aunt Jemima
+
+Dashboard orgánico de redes de **Aunt Jemima** (marca de Alimentos Polar Colombia).
+Nosotros: **Datalítica**. Cliente que paga: **Catorce Días** (agencia). Modelo: dashboard de Comapan.
+**Felipe Agency no aparece en este proyecto.**
+
+- Repo: `github.com/kevinromeroe/auntjemima-social` (público; GitHub Pages lo exige).
+- Dominio: `auntjemima.datalitica.com.co` — **CNAME lo agrega Kevin en la 2ª iteración** (aún no configurado).
+- Supabase: proyecto **nuevo y separado** (pendiente de crear). `CLIENT_ID = auntjemima`, TZ `America/Bogota`.
+- Cuenta: solo Instagram `@auntjemimacol` (~598 seguidores, verificado 10-dic-2026).
+- Período: 1-jun-2026 → corte de diciembre (diciembre = mes en curso, corte 10-dic; cierre definitivo en enero).
+
+## Captura — TODO en el OptiPlex, SIN Apify
+Esquema del worker del Creator Scorecard. Consultas de visitante (sin sesión), corren **sin pantalla**:
+- `fichas-creadores/scripts/ig_sin_sesion.py` → perfil (seguidores exactos), publicaciones (fecha, tipo, likes,
+  comentarios), comentarios.
+- `ops/influencers/ig_vistas.py` → reproducciones de reels (`play_count`).
+- `fichas-creadores/scripts/detectar_colaboraciones.py` → marca colaboraciones vs propias y los colaboradores.
+
+Por publicación: fecha, tipo, likes, comentarios, reproducciones, colaboradores e imagen.
+Por cuenta: seguidores exactos al cierre de cada mes (nunca redondeados).
+
+**Límites honestos de Instagram sin sesión:**
+- Reproducciones solo existen en reels/videos; fotos y carruseles no tienen (no es dato faltante).
+- Seguidores históricos no se recuperan: exactos desde **diciembre 2026**; jun–nov quedan **"n/d"**.
+  (Opción futura si Kevin quiere: recuperar algunos de archive.org, como hace Comapan.)
+- Si Instagram pide verificación/captcha: el worker se detiene y avisa; no se hace clic (regla 6).
+
+## Reglas de negocio (iguales a Comapan)
+- **Atípico/pauta** = engagement > 5× la mediana del período (piso 5). Cabecera, ranking y tabla comparada
+  solo con publicaciones **típicas**; las atípicas se muestran aparte.
+- **Ranking** = cambio **absoluto** vs mes anterior. KPIs del panorama en **%**.
+- Solo datos públicos capturados por nosotros; nunca exportes del cliente.
+
+## Pipeline (heredar arreglos de Comapan/SendWave)
+- La ingesta **no toca la base si la captura falla**: sale con error y no publica un dashboard incompleto.
+- El **cierre de mes reingiere el mes anterior sin pisar sus seguidores**.
+- **PDF server-side con Playwright** (A4 horizontal), uno por mes. **La calidad del PDF la valida Kevin:**
+  el worker solo avisa que se generó y qué advertencias dio.
+
+## Operación mensual (orden importa)
+1. Captura en el OptiPlex (mensual + a pedido).
+2. Ingesta a Supabase (si la captura falló, no toca la base).
+3. Build del HTML.
+4. Render del PDF (uno por mes).
+5. Verificar `auntjemima.datalitica.com.co/YYYY-MM/`.
+
+## Forma de trabajo
+- Claude edita en el clon del OptiPlex (`~/repos/auntjemima-social`) y valida (`py_compile`, YAML, lógica).
+- Kevin hace commit + push en GitHub Desktop (clon `C:\Users\kevin\Documents\GitHub\auntjemima-social`),
+  salvo que pida a Claude subirlo.
+- Insumos propios en `~/datos/clientes/aunt-jemima/instagram/insumos/` (sin mezclar con otros clientes).
+- Nada se borra sin el sí de Kevin.
+
+## Pendiente de Kevin (no lo hace Claude)
+- [ ] 2ª iteración: configurar el **CNAME** (`auntjemima.datalitica.com.co → kevinromeroe.github.io`) y activar
+      *Enforce HTTPS* en GitHub Pages.
+- [ ] Crear el **proyecto de Supabase** nuevo y poner los *secrets* del repo (`SUPABASE_URL`,
+      `SUPABASE_SERVICE_KEY`). Claude no escribe claves.
+- [ ] Aprobar **paleta y tipografía** (Fase 6) antes de aplicarlas y publicar.
+- [ ] Validar la **calidad del PDF** por mes.
+- [ ] Confirmar contacto de la agencia para este proyecto.
+
+## Estado
+- **Fase 1–2 (10-dic-2026):** repo creado y estructura base montada (sin CNAME, sin Apify, sin "diagnóstico",
+  pestañas Facebook/TikTok listas pero desactivadas). Pendiente: Supabase, captura, backfill, diseño, PDF.
+- Falta agregar `auntjemima` a `NOMBRES` en `~/ops/visitas.py` cuando el sitio se publique.
