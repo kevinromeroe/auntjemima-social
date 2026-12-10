@@ -29,22 +29,25 @@ PAGINAS_REELS = 10                    # tope de páginas (12 reels c/u) por perf
 PROYECTO = "auntjemima"
 
 
+def es_video(p: dict) -> bool:
+    return (p.get("type") == "Video") or (p.get("productType") in ("clips", "igtv"))
+
+
+def usuarios_de(p: dict) -> list[str]:
+    """Dueño primero y luego el coautor (máx. 2), sin repetir."""
+    us = []
+    if p.get("ownerUsername"):
+        us.append(p["ownerUsername"])
+    for c in (p.get("coauthorProducers") or []):
+        u = c.get("username")
+        if u and u not in us:
+            us.append(u)
+    return us[:2]
+
+
 def candidatos_de(publicaciones: list[dict]) -> dict:
-    cand = {}
-    for p in publicaciones:
-        es_video = (p.get("type") == "Video") or (p.get("productType") in ("clips", "igtv"))
-        if not es_video:
-            continue
-        us = []
-        if p.get("ownerUsername"):
-            us.append(p["ownerUsername"])
-        for c in (p.get("coauthorProducers") or []):
-            u = c.get("username")
-            if u and u not in us:
-                us.append(u)
-        if us:
-            cand[p.get("shortCode") or p.get("code")] = us[:2]
-    return cand
+    return {(p.get("shortCode") or p.get("code")): usuarios_de(p)
+            for p in publicaciones if es_video(p) and usuarios_de(p)}
 
 
 def main() -> int:

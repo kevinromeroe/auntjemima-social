@@ -47,6 +47,89 @@ def delta_pct(actual, previo):
     return round((actual - previo) / previo * 100)
 
 
+def interacc(p: dict) -> int:
+    return (p.get("likes") or 0) + (p.get("comentarios") or 0)
+
+
+def suma(lst: list[dict], k: str) -> int:
+    return sum((x[k] or 0) for x in lst)
+
+
+def clasificar(posts_raw: list[dict]) -> tuple[list[dict], float, float]:
+    """Posts crudos -> (posts con bandera atípico/colaboración, mediana, umbral). Pura."""
+    med = median([interacc(p) for p in posts_raw]) if posts_raw else 0
+    umbral = max(5 * med, 5)
+    posts = []
+    for p in posts_raw:
+        dt = datetime.fromisoformat(p["fecha"]).astimezone(TZ)
+        i = interacc(p)
+        posts.append({
+            "codigo": p["codigo"], "mes": p["mes"],
+            "fechaLabel": f"{dt.day} {MESES_AB[dt.month]}",
+            "tipo": p["tipo"], "likes": p["likes"], "comentarios": p["comentarios"],
+            "reproducciones": p["reproducciones"], "interacciones": i,
+            "atipico": i > umbral, "colaboracion": bool(p["es_colaboracion"]),
+            "colaboradores": p["colaboradores"] or [], "url": p["url"],
+            "img": f"assets/thumbs/{p['codigo']}.jpg",
+        })
+    return posts, med, umbral
+
+
+def scopes_de(meses_con: list[str]) -> list[dict]:
+    scopes = [{"id": "todo", "label": "Todo el período", "corto": "Todo"}]
+    for m in meses_con:
+        y, mm = m.split("-")
+        scopes.append({"id": m, "label": f"{MESES[int(mm)].capitalize()} {y}", "corto": MESES_AB[int(mm)].capitalize()})
+    return scopes
+
+
+def tipicas(posts: list[dict], scope_id: str) -> list[dict]:
+    ps = posts if scope_id == "todo" else [p for p in posts if p["mes"] == scope_id]
+    return [p for p in ps if not p["atipico"] and not p["colaboracion"]]
+
+
+def mes_previo(meses_con: list[str], scope_id: str) -> str | None:
+    if scope_id in meses_con and meses_con.index(scope_id) > 0:
+        return meses_con[meses_con.index(scope_id) - 1]
+    return None
+
+
+def kpis_scope(posts: list[dict], scope_id: str, meses_con: list[str], seg: dict, seg_actual) -> dict:
+    t = tipicas(posts, scope_id)
+    prev_id = mes_previo(meses_con, scope_id)
+    pt = tipicas(posts, prev_id) if prev_id else []
+    k = {
+        "publicaciones": len(t),
+        "likes": suma(t, "likes"),
+        "comentarios": suma(t, "comentarios"),
+        "interacciones": suma(t, "interacciones"),
+        "reproducciones": suma([x for x in t if x["tipo"] == "video"], "reproducciones"),
+        "seguidores": seg_actual if scope_id == "todo" else seg.get(scope_id),
+        "deltas": {},
+    }
+    if prev_id and pt and t:
+        for metro in ("interacciones", "likes", "comentarios"):
+            k["deltas"][metro] = delta_pct(suma(t, metro), suma(pt, metro))
+    return k
+
+
+def preparar(posts_raw: list[dict], seg_raw: list[dict]) -> dict:
+    """Arma el DATA que se hornea en la página. Función pura (sin base de datos ni archivos)."""
+    seg = {s["mes"]: s["seguidores"] for s in seg_raw}
+    seg_actual = seg.get(max(seg)) if seg else None
+    posts, med, umbral = clasificar(posts_raw)
+    meses_con = sorted({p["mes"] for p in posts})
+    scopes = scopes_de(meses_con)
+    kpis = {sc["id"]: kpis_scope(posts, sc["id"], meses_con, seg, seg_actual) for sc in scopes}
+    return {
+        "generado": date.today().isoformat(),
+        "corte": "diciembre 2026 (mes en curso)",
+        "cuenta": {"handle": "auntjemimacol", "seguidores_actual": seg_actual},
+        "umbral": {"mediana": med, "valor": umbral},
+        "scopes": scopes, "kpis": kpis, "posts": posts,
+    }
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dsn", default="postgresql:///auntjemima")
@@ -57,73 +140,10 @@ def main() -> int:
                          "coalesce(comentarios,0) comentarios, reproducciones, es_colaboracion, "
                          "colaboradores, url from publicaciones order by fecha")
     seg_raw = q(a.dsn, "select mes, seguidores from seguidores_mes where red='instagram'")
-    seg = {s["mes"]: s["seguidores"] for s in seg_raw}
-    seg_actual = seg.get(max(seg)) if seg else None
-
-    inter = [p["likes"] + p["comentarios"] for p in posts_raw]
-    med = median(inter) if inter else 0
-    umbral = max(5 * med, 5)
-
-    posts = []
-    for p in posts_raw:
-        dt = datetime.fromisoformat(p["fecha"]).astimezone(TZ)
-        i = p["likes"] + p["comentarios"]
-        colabs = p["colaboradores"] or []
-        posts.append({
-            "codigo": p["codigo"], "mes": p["mes"],
-            "fechaLabel": f"{dt.day} {MESES_AB[dt.month]}",
-            "tipo": p["tipo"], "likes": p["likes"], "comentarios": p["comentarios"],
-            "reproducciones": p["reproducciones"], "interacciones": i,
-            "atipico": i > umbral, "colaboracion": bool(p["es_colaboracion"]),
-            "colaboradores": colabs, "url": p["url"],
-            "img": f"assets/thumbs/{p['codigo']}.jpg",
-        })
-
-    # meses con publicaciones, en orden
-    meses_con = sorted({p["mes"] for p in posts})
-    scopes = [{"id": "todo", "label": "Todo el período", "corto": "Todo"}]
-    for m in meses_con:
-        y, mm = m.split("-")
-        scopes.append({"id": m, "label": f"{MESES[int(mm)].capitalize()} {y}", "corto": MESES_AB[int(mm)].capitalize()})
-
-    def tipicas_de(scope_id):
-        ps = posts if scope_id == "todo" else [p for p in posts if p["mes"] == scope_id]
-        return [p for p in ps if not p["atipico"] and not p["colaboracion"]]
-
-    kpis = {}
-    for i, sc in enumerate(scopes):
-        sid = sc["id"]
-        t = tipicas_de(sid)
-        prev_id = meses_con[meses_con.index(sid) - 1] if (sid in meses_con and meses_con.index(sid) > 0) else None
-        pt = tipicas_de(prev_id) if prev_id else []
-        def suma(lst, k):
-            return sum((x[k] or 0) for x in lst)
-        k = {
-            "publicaciones": len(t),
-            "likes": suma(t, "likes"),
-            "comentarios": suma(t, "comentarios"),
-            "interacciones": suma(t, "interacciones"),
-            "reproducciones": suma([x for x in t if x["tipo"] == "video"], "reproducciones"),
-            "seguidores": seg_actual if sid == "todo" else seg.get(sid),
-            "deltas": {},
-        }
-        if prev_id and pt and t:
-            for metro in ("interacciones", "likes", "comentarios"):
-                k["deltas"][metro] = delta_pct(suma(t, metro), suma(pt, metro))
-        kpis[sid] = k
-
-    data = {
-        "generado": date.today().isoformat(),
-        "corte": "diciembre 2026 (mes en curso)",
-        "cuenta": {"handle": "auntjemimacol", "seguidores_actual": seg_actual},
-        "umbral": {"mediana": med, "valor": umbral},
-        "scopes": scopes,
-        "kpis": kpis,
-        "posts": posts,
-    }
-    html = PLANTILLA.replace("/*DATA*/null", json.dumps(data, ensure_ascii=False))
-    Path(a.salida).write_text(html, encoding="utf-8")
-    print(f"index.html generado · {len(posts)} publicaciones · meses {meses_con} · seguidores dic {seg_actual}")
+    data = preparar(posts_raw, seg_raw)
+    Path(a.salida).write_text(PLANTILLA.replace("/*DATA*/null", json.dumps(data, ensure_ascii=False)), encoding="utf-8")
+    print(f"index.html generado · {len(data['posts'])} publicaciones · "
+          f"scopes {[s['id'] for s in data['scopes']]} · seguidores dic {data['cuenta']['seguidores_actual']}")
     return 0
 
 

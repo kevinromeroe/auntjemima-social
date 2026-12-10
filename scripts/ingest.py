@@ -64,35 +64,34 @@ def mes_bogota(ts: str) -> str:
     return dt.strftime("%Y-%m")
 
 
-def transformar(perfil: dict, publicaciones: list[dict], vistas: dict, mes_corte: str) -> dict:
-    """Devuelve filas listas para cargar. Función pura (testeable)."""
-    pubs = []
-    for p in publicaciones:
-        cod = p.get("shortCode") or p.get("code")
-        if not cod or not p.get("timestamp"):
-            continue
-        colabs = colaboradores(p)
-        pubs.append({
-            "red": "instagram",
-            "codigo": cod,
-            "url": p.get("url"),
-            "fecha": p["timestamp"],
-            "mes": mes_bogota(p["timestamp"]),
-            "tipo": tipo_norm(p),
-            "likes": p.get("likesCount"),
-            "comentarios": p.get("commentsCount"),
-            "reproducciones": vistas.get(cod) if tipo_norm(p) == "video" else None,
-            "es_colaboracion": bool(colabs),
-            "colaboradores": colabs,
-            "display_url": p.get("displayUrl"),
-            "fuente": p.get("fuente", "instagram-sin-sesion"),
-        })
-    seguidores = None
+def fila(p: dict, vistas: dict) -> dict | None:
+    """Una publicación cruda -> fila para cargar, o None si no tiene código/fecha."""
+    cod = p.get("shortCode") or p.get("code")
+    if not cod or not p.get("timestamp"):
+        return None
+    colabs = colaboradores(p)
+    tipo = tipo_norm(p)
+    return {
+        "red": "instagram", "codigo": cod, "url": p.get("url"),
+        "fecha": p["timestamp"], "mes": mes_bogota(p["timestamp"]), "tipo": tipo,
+        "likes": p.get("likesCount"), "comentarios": p.get("commentsCount"),
+        "reproducciones": vistas.get(cod) if tipo == "video" else None,
+        "es_colaboracion": bool(colabs), "colaboradores": colabs,
+        "display_url": p.get("displayUrl"), "fuente": p.get("fuente", "instagram-sin-sesion"),
+    }
+
+
+def seguidores_de(perfil) -> int | None:
     for pf in (perfil if isinstance(perfil, list) else [perfil]):
         if isinstance(pf, dict) and isinstance(pf.get("followersCount"), int):
-            seguidores = pf["followersCount"]
-            break
-    return {"publicaciones": pubs, "seguidores_mes": seguidores, "mes_corte": mes_corte}
+            return pf["followersCount"]
+    return None
+
+
+def transformar(perfil: dict, publicaciones: list[dict], vistas: dict, mes_corte: str) -> dict:
+    """Devuelve filas listas para cargar. Función pura (testeable)."""
+    pubs = [f for f in (fila(p, vistas) for p in publicaciones) if f]
+    return {"publicaciones": pubs, "seguidores_mes": seguidores_de(perfil), "mes_corte": mes_corte}
 
 
 def lit(v) -> str:
