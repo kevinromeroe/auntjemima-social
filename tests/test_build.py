@@ -63,7 +63,16 @@ def test_hallazgos_es_parrafo():
     assert isinstance(h, str)
     assert "6 piezas" in h                                   # 6 publicaciones en el fixture
     assert "4 típicas, 1 atípica, 1 colaboración" in h
+    assert "237 interacciones" in h                          # interacciones típicas (40+60+37+100)
     assert "concentran el 99%" in h                          # alcance de colaboraciones
+
+
+def test_frase_opinion():
+    assert build.frase_opinion([{"balanza": None}]) is None
+    dividida = build.frase_opinion([{"balanza": {"pos": 10, "neu": 8, "neg": 8}}])
+    assert "dividida" in dividida                              # 8/26 = 31% en contra
+    positiva = build.frase_opinion([{"balanza": {"pos": 25, "neu": 5, "neg": 0}}])
+    assert "mayormente positiva" in positiva
 
 
 def test_balanza_solo_mas_de_10_comentarios():

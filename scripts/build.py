@@ -129,6 +129,21 @@ def grupos(posts: list[dict], scope_id: str) -> tuple[list, list, list, list]:
     return ps, tip, ati, col
 
 
+def frase_opinion(ps: list[dict]) -> str | None:
+    """Resumen de la balanza de opinión general, agregando los posts con balanza del scope."""
+    bals = [p["balanza"] for p in ps if p.get("balanza")]
+    if not bals:
+        return None
+    pos, neu, neg = (sum(b[x] for b in bals) for x in ("pos", "neu", "neg"))
+    tot = pos + neu + neg
+    if not tot:
+        return None
+    pp, pn = round(pos / tot * 100), round(neg / tot * 100)
+    calif = "dividida" if pn >= 25 else ("mayormente positiva" if pp >= 60 else "mixta")
+    return (f"La opinión en las {plural(len(bals), 'publicación', 'publicaciones')} con más de 10 comentarios "
+            f"es {calif}: {pp}% a favor y {pn}% en contra, sobre {fmt(tot)} comentarios leídos.")
+
+
 def hallazgos(posts: list[dict], scope_id: str, k: dict) -> str:
     """Hallazgos como un párrafo en lenguaje claro, calculados de los datos reales. Función pura."""
     ps, tip, ati, col = grupos(posts, scope_id)
@@ -140,18 +155,20 @@ def hallazgos(posts: list[dict], scope_id: str, k: dict) -> str:
     if col:
         comp.append(plural(len(col), "colaboración", "colaboraciones"))
     frases = [f"La marca publicó {plural(len(ps), 'pieza', 'piezas')} en Instagram: " + ", ".join(comp) + "."]
-    repro_total, repro_col = suma(ps, "reproducciones"), suma(col, "reproducciones")
-    if repro_col and repro_total:
-        frases.append(f"Las colaboraciones con creadores concentran el {round(repro_col / repro_total * 100)}% "
-                      f"de las reproducciones ({fmt(repro_col)} de {fmt(repro_total)}).")
     if tip:
-        top = max(tip, key=lambda p: p["interacciones"])
-        frases.append(f"La pieza orgánica con más tracción ({top['fechaLabel']}) sumó {fmt(top['likes'])} "
-                      f"me gusta y {fmt(top['comentarios'])} comentarios.")
+        frases.append(f"Las piezas típicas sumaron {fmt(k['interacciones'])} interacciones "
+                      f"({fmt(k['likes'])} me gusta y {fmt(k['comentarios'])} comentarios).")
     d = k["deltas"].get("interacciones")
     if d is not None:
         frases.append(f"Frente al mes anterior, las interacciones orgánicas "
                       f"{'subieron' if d > 0 else 'bajaron'} {abs(d)}%.")
+    op = frase_opinion(ps)
+    if op:
+        frases.append(op)
+    repro_total, repro_col = suma(ps, "reproducciones"), suma(col, "reproducciones")
+    if repro_col and repro_total:
+        frases.append(f"Las colaboraciones con creadores concentran el {round(repro_col / repro_total * 100)}% "
+                      f"de las reproducciones ({fmt(repro_col)} de {fmt(repro_total)}).")
     return " ".join(frases)
 
 
@@ -233,18 +250,19 @@ a{color:inherit}
 .ig{width:1em;height:1em;vertical-align:-.12em;flex:0 0 auto}
 
 /* Encabezado compacto */
-.hero{background:linear-gradient(120deg, var(--rojo) 0%, var(--rojo-d) 100%);color:#FFF4F0}
-.hero .wrap{padding:16px 22px 18px}
-.topbar{display:flex;align-items:center;gap:12px}
-.logo{width:42px;height:42px;border-radius:50%;object-fit:cover;background:#fff;
-  border:2px solid rgba(255,255,255,.7);flex:0 0 auto}
-.brand{font-family:"Libre Franklin";font-weight:800;font-size:1.5rem;letter-spacing:-.01em;color:#fff;
-  display:flex;align-items:center;gap:9px}
-.brand .sub{font-family:"Hanken Grotesk";font-weight:500;font-size:.8rem;color:#FAD4CF;
-  display:flex;align-items:center;gap:5px}
-.cuenta{margin-left:auto;display:flex;align-items:center;gap:7px;font-size:.9rem;color:#FBE0DC;white-space:nowrap}
+.hero{background:linear-gradient(135deg, var(--rojo) 0%, var(--rojo-d) 100%);color:#FFF4F0}
+.hero .wrap{padding:22px 22px 24px}
+.topbar{display:flex;align-items:center;gap:22px}
+.logo{width:150px;height:150px;border-radius:50%;object-fit:cover;background:#fff;
+  border:4px solid #fff;flex:0 0 auto;box-shadow:0 6px 22px rgba(0,0,0,.22)}
+.brandcol{display:flex;flex-direction:column;gap:5px;min-width:0}
+.brand{font-family:"Libre Franklin";font-weight:800;font-size:2.3rem;letter-spacing:-.015em;color:#fff;line-height:1}
+.brand-sub{font-family:"Hanken Grotesk";font-weight:600;font-size:.86rem;color:#FAD4CF;
+  display:flex;align-items:center;gap:6px;letter-spacing:.02em}
+.cuenta{display:flex;align-items:center;gap:7px;font-size:.95rem;color:#FBE0DC}
 .cuenta b{color:#fff;font-weight:700}
-.lede{margin:12px 0 0;max-width:52ch;font-size:.95rem;color:#FBE4E0}
+.lede{margin:16px 0 0;max-width:none;font-size:1.02rem;color:#FBE4E0}
+@media(max-width:600px){.topbar{gap:16px}.logo{width:104px;height:104px;border-width:3px}.brand{font-size:1.7rem}}
 /* Selector de mes */
 .barra{display:flex;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap}
 .barra .et{font-size:.72rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#F7C9C3}
@@ -305,10 +323,12 @@ section{padding:28px 0}
 .cat .ds{font-size:.86rem;color:var(--ink2)}
 
 footer{border-top:1px solid var(--line);margin-top:6px}
-footer .wrap{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:18px 22px;color:var(--ink2);font-size:.85rem}
-footer img{height:24px}
-.byd{margin-left:auto;font-family:"Libre Franklin";font-weight:800;color:var(--rojo-d);font-size:1rem}
-@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) footer img{filter:brightness(0) invert(1);opacity:.8}}
+footer .wrap{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:20px 22px;color:var(--ink2);font-size:.88rem}
+.foot-14{display:inline-flex;align-items:center;gap:10px}
+.foot-14 img{height:30px;width:auto}
+.foot-dl{margin-left:auto;display:inline-flex;align-items:center}
+.foot-dl img{height:26px;width:auto;display:block}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) footer img{filter:brightness(0) invert(1)}}
 </style>
 </head>
 <body>
@@ -317,11 +337,12 @@ footer img{height:24px}
 <header class="hero">
   <div class="wrap">
     <div class="topbar">
-      <img class="logo" id="logo" src="/assets/logo-auntjemima.jpg" alt="Aunt Jemima">
-      <div class="brand">Aunt Jemima
-        <span class="sub"><svg class="ig" aria-hidden="true"><use href="#ig"/></svg> Redes orgánicas</span>
+      <img class="logo" id="logo" src="/assets/logo-auntjemima.jpg" alt="Logo de Aunt Jemima">
+      <div class="brandcol">
+        <div class="brand">Aunt Jemima</div>
+        <div class="brand-sub"><svg class="ig" aria-hidden="true"><use href="#ig"/></svg> Redes orgánicas · Instagram</div>
+        <div class="cuenta"><svg class="ig" aria-hidden="true"><use href="#ig"/></svg> @<span id="handle"></span> · <b id="seg"></b>&nbsp;seguidores (dic)</div>
       </div>
-      <div class="cuenta"><svg class="ig" aria-hidden="true"><use href="#ig"/></svg>@<span id="handle"></span> · <b id="seg"></b>&nbsp;seg. (dic)</div>
     </div>
     <p class="lede" id="lede"></p>
     <div class="barra">
@@ -356,9 +377,8 @@ footer img{height:24px}
 
 <footer>
   <div class="wrap">
-    <img src="/assets/logo-14dias.svg" alt="Catorce Días">
-    <span>Reporte para Catorce Días</span>
-    <span class="byd">Datalítica</span>
+    <span class="foot-14"><img src="/assets/logo-14dias-ink.svg" alt="Catorce Días"> Reporte para Catorce Días</span>
+    <a class="foot-dl" href="https://datalitica.com.co" target="_blank" rel="noopener" aria-label="Ir a datalitica.com.co"><img src="/assets/logo-datalitica.png" alt="Datalítica"></a>
   </div>
 </footer>
 
