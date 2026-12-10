@@ -56,6 +56,15 @@ def test_kpis_julio_delta_vs_junio():
     assert k["deltas"]["likes"] == build.delta_pct(72, 115)
 
 
+def test_hallazgos_datos_reales():
+    posts, _, _ = build.clasificar(POSTS)
+    k = build.kpis_scope(posts, "todo", ["2026-06", "2026-07"], {}, 598)
+    h = build.hallazgos(posts, "todo", k)
+    assert any("6 publicaciones en total" in x for x in h)
+    assert any("colaboraciones con creadores aportan" in x.lower() for x in h)   # % de reproducciones
+    assert any("atípica" in x.lower() for x in h)                                # D y E atípicas
+
+
 if __name__ == "__main__":
     import traceback
     fallos = 0
