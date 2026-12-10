@@ -48,12 +48,22 @@ La ingesta tiene el candado: si perfil o publicaciones fallan, no toca la base.
 - **PDF server-side con Playwright** (A4 horizontal), uno por mes. **La calidad del PDF la valida Kevin:**
   el worker solo avisa que se generó y qué advertencias dio.
 
-## Operación mensual (orden importa)
-1. Captura en el OptiPlex (mensual + a pedido).
-2. Ingesta a la base local `auntjemima` (si la captura falló, no toca la base).
-3. Build del HTML.
-4. Render del PDF (uno por mes).
-5. Verificar `auntjemima.datalitica.com.co/YYYY-MM/`.
+## Actualización automática (lunes y viernes 7:00 Bogotá)
+Cron → `~/ops/auntjemima/actualizar.sh`: captura sin Apify → ingesta (con candado) → `build.py` →
+`render_pdf.py` → commit/push → aviso por Telegram (`whatsapp` de `~/ops/lib.sh`). Si la captura falla,
+no toca la base ni publica y avisa. La **balanza de opinión no se recalcula en el cron** (es curada por
+Claude leyendo comentarios); se refresca a mano con `ig_sin_sesion.py comentarios` + actualizar `config/balanza.json`.
+
+## Operación manual (orden importa)
+1. Captura: `~/ops/ig-comentarios/.venv/bin/python -I scripts/capturar.py --desde 2026-06-01 --ingestar`.
+2. Build: `python3 scripts/build.py`.
+3. PDF: `~/ops/ig-comentarios/.venv/bin/python -I scripts/render_pdf.py` → `pdf/<scope>.pdf` (A4 horizontal).
+4. Commit/push; verificar `auntjemima.datalitica.com.co`.
+
+## PDF
+- Botón "Descargar PDF" en el panorama: descarga el PDF server-side del mes seleccionado (`pdf/<scope>.pdf`).
+- `render_pdf.py` usa Chromium (patchright) y el CSS `@media print` de la página (A4 horizontal). **La calidad la valida Kevin.**
+- Entrega al cliente: los PDF quedan en el repo y en la web; Kevin los baja y los envía (carpeta Drive "Entregas Aunt Jemima" la maneja Kevin).
 
 ## Forma de trabajo
 - Claude edita en el clon del OptiPlex (`~/repos/auntjemima-social`) y valida (`py_compile`, YAML, lógica).
