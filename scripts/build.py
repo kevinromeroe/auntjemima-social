@@ -225,6 +225,8 @@ PLANTILLA = r"""<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Aunt Jemima · Redes</title>
+<link rel="icon" type="image/jpeg" href="/assets/logo-auntjemima.jpg">
+<link rel="apple-touch-icon" href="/assets/logo-auntjemima.jpg">
 <script async src="/gc.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
