@@ -56,13 +56,28 @@ def test_kpis_julio_delta_vs_junio():
     assert k["deltas"]["likes"] == build.delta_pct(72, 115)
 
 
-def test_hallazgos_datos_reales():
+def test_hallazgos_es_parrafo():
     posts, _, _ = build.clasificar(POSTS)
     k = build.kpis_scope(posts, "todo", ["2026-06", "2026-07"], {}, 598)
     h = build.hallazgos(posts, "todo", k)
-    assert any("6 publicaciones en total" in x for x in h)
-    assert any("colaboraciones con creadores aportan" in x.lower() for x in h)   # % de reproducciones
-    assert any("atípica" in x.lower() for x in h)                                # D y E atípicas
+    assert isinstance(h, str)
+    assert "6 piezas" in h                                   # 6 publicaciones en el fixture
+    assert "4 típicas, 1 atípica, 1 colaboración" in h
+    assert "concentran el 99%" in h                          # alcance de colaboraciones
+
+
+def test_balanza_solo_mas_de_10_comentarios():
+    # fixture: F (jul) tiene 28 comentarios -> recibe balanza; A (3 com) no
+    posts_raw = [
+        _post("F", "2026-07", "2026-07-01T15:33:26.000Z", "imagen", 72, 28),
+        _post("A", "2026-06", "2026-06-02T23:08:29.000Z", "imagen", 37, 3),
+    ]
+    bal = {"F": {"pos": 20, "neu": 5, "neg": 3, "resumen": "ok"},
+           "A": {"pos": 1, "neu": 1, "neg": 1, "resumen": "no debería aparecer"}}
+    d = build.preparar(posts_raw, [], bal)
+    by = {p["codigo"]: p for p in d["posts"]}
+    assert by["F"]["balanza"]["pos"] == 20
+    assert by["A"]["balanza"] is None
 
 
 if __name__ == "__main__":

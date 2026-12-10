@@ -4,10 +4,11 @@
 Hornea los números en la página (sitio estático; el visitante no consulta la base).
 Reglas de negocio (Comapan):
 - Atípica/pauta = interacciones (likes+comentarios) > 5× la mediana del período (piso 5).
-- Panorama (cabecera) y publicaciones típicas: solo típicas. Atípicas y colaboraciones van aparte.
-- Variaciones vs el mes anterior con datos (memoria 'comparar-mes-anterior'); si no aplica, '—'.
-- Selector de meses: solo meses con publicaciones (decisión Kevin 10-dic).
+- Panorama (cabecera) usa solo típicas. Las publicaciones se muestran todas, marcadas por categoría.
+- Variaciones vs el mes anterior con datos; si no aplica, no se muestra.
+- Selector de meses: solo meses con publicaciones.
 - Nada se redondea; seguidores de meses sin medición = 'n/d'.
+- Balanza de opinión: solo en publicaciones con más de 10 comentarios (config/balanza.json).
 
 Uso:  python3 scripts/build.py [--dsn postgresql:///auntjemima] [--salida index.html]
 """
@@ -26,6 +27,7 @@ MESES = {1: "enero", 2: "febrero", 3: "marzo", 4: "abril", 5: "mayo", 6: "junio"
          7: "julio", 8: "agosto", 9: "septiembre", 10: "octubre", 11: "noviembre", 12: "diciembre"}
 MESES_AB = {1: "ene", 2: "feb", 3: "mar", 4: "abr", 5: "may", 6: "jun",
             7: "jul", 8: "ago", 9: "sep", 10: "oct", 11: "nov", 12: "dic"}
+BALANZA_MIN_COMENTARIOS = 10
 
 
 def q(dsn: str, sql: str) -> list[dict]:
@@ -39,6 +41,10 @@ def fmt(n) -> str:
     if n is None:
         return "n/d"
     return f"{n:,}".replace(",", ".")
+
+
+def plural(n: int, singular: str, plural_: str) -> str:
+    return f"{fmt(n)} {singular if n == 1 else plural_}"
 
 
 def delta_pct(actual, previo):
@@ -63,14 +69,15 @@ def clasificar(posts_raw: list[dict]) -> tuple[list[dict], float, float]:
     for p in posts_raw:
         dt = datetime.fromisoformat(p["fecha"]).astimezone(TZ)
         i = interacc(p)
+        cat = "colaboracion" if p["es_colaboracion"] else ("atipica" if i > umbral else "tipica")
         posts.append({
             "codigo": p["codigo"], "mes": p["mes"],
             "fechaLabel": f"{dt.day} {MESES_AB[dt.month]}",
             "tipo": p["tipo"], "likes": p["likes"], "comentarios": p["comentarios"],
             "reproducciones": p["reproducciones"], "interacciones": i,
-            "atipico": i > umbral, "colaboracion": bool(p["es_colaboracion"]),
+            "atipico": i > umbral, "colaboracion": bool(p["es_colaboracion"]), "categoria": cat,
             "colaboradores": p["colaboradores"] or [], "url": p["url"],
-            "img": f"assets/thumbs/{p['codigo']}.jpg",
+            "img": f"assets/thumbs/{p['codigo']}.jpg", "balanza": None,
         })
     return posts, med, umbral
 
@@ -85,7 +92,7 @@ def scopes_de(meses_con: list[str]) -> list[dict]:
 
 def tipicas(posts: list[dict], scope_id: str) -> list[dict]:
     ps = posts if scope_id == "todo" else [p for p in posts if p["mes"] == scope_id]
-    return [p for p in ps if not p["atipico"] and not p["colaboracion"]]
+    return [p for p in ps if p["categoria"] == "tipica"]
 
 
 def mes_previo(meses_con: list[str], scope_id: str) -> str | None:
@@ -116,48 +123,53 @@ def kpis_scope(posts: list[dict], scope_id: str, meses_con: list[str], seg: dict
 def grupos(posts: list[dict], scope_id: str) -> tuple[list, list, list, list]:
     """(todas, típicas, atípicas-no-colab, colaboraciones) del scope."""
     ps = posts if scope_id == "todo" else [p for p in posts if p["mes"] == scope_id]
-    tip = [p for p in ps if not p["atipico"] and not p["colaboracion"]]
-    ati = [p for p in ps if p["atipico"] and not p["colaboracion"]]
-    col = [p for p in ps if p["colaboracion"]]
+    tip = [p for p in ps if p["categoria"] == "tipica"]
+    ati = [p for p in ps if p["categoria"] == "atipica"]
+    col = [p for p in ps if p["categoria"] == "colaboracion"]
     return ps, tip, ati, col
 
 
-def hallazgos(posts: list[dict], scope_id: str, k: dict) -> list[str]:
-    """Hallazgos en lenguaje claro, calculados de los datos reales. Función pura."""
+def hallazgos(posts: list[dict], scope_id: str, k: dict) -> str:
+    """Hallazgos como un párrafo en lenguaje claro, calculados de los datos reales. Función pura."""
     ps, tip, ati, col = grupos(posts, scope_id)
     if not ps:
-        return ["Sin publicaciones en este período."]
-    h = []
-    partes = [f"{len(tip)} típica(s)"]
+        return "No hubo publicaciones en este período."
+    comp = [plural(len(tip), "típica", "típicas")]
     if ati:
-        partes.append(f"{len(ati)} atípica(s)")
+        comp.append(plural(len(ati), "atípica", "atípicas"))
     if col:
-        partes.append(f"{len(col)} colaboración(es)")
-    h.append(f"{len(ps)} publicaciones en total: " + ", ".join(partes) + ".")
-    repro_total = suma(ps, "reproducciones")
-    repro_col = suma(col, "reproducciones")
+        comp.append(plural(len(col), "colaboración", "colaboraciones"))
+    frases = [f"La marca publicó {plural(len(ps), 'pieza', 'piezas')} en Instagram: " + ", ".join(comp) + "."]
+    repro_total, repro_col = suma(ps, "reproducciones"), suma(col, "reproducciones")
     if repro_col and repro_total:
-        h.append(f"Las colaboraciones con creadores aportan {round(repro_col / repro_total * 100)}% de "
-                 f"las reproducciones ({fmt(repro_col)} de {fmt(repro_total)}).")
+        frases.append(f"Las colaboraciones con creadores concentran el {round(repro_col / repro_total * 100)}% "
+                      f"de las reproducciones ({fmt(repro_col)} de {fmt(repro_total)}).")
     if tip:
         top = max(tip, key=lambda p: p["interacciones"])
-        h.append(f"La publicación típica con más interacciones ({top['fechaLabel']}): "
-                 f"{fmt(top['likes'])} me gusta y {fmt(top['comentarios'])} comentarios.")
+        frases.append(f"La pieza orgánica con más tracción ({top['fechaLabel']}) sumó {fmt(top['likes'])} "
+                      f"me gusta y {fmt(top['comentarios'])} comentarios.")
     d = k["deltas"].get("interacciones")
     if d is not None:
-        h.append(f"Las interacciones típicas {'subieron' if d > 0 else 'bajaron'} {abs(d)}% "
-                 f"frente al mes anterior.")
-    if ati:
-        h.append(f"{len(ati)} publicación(es) marcada(s) como atípica/pauta (interacciones > 5× la mediana "
-                 f"del período) y dejada(s) fuera del orgánico.")
-    return h
+        frases.append(f"Frente al mes anterior, las interacciones orgánicas "
+                      f"{'subieron' if d > 0 else 'bajaron'} {abs(d)}%.")
+    return " ".join(frases)
 
 
-def preparar(posts_raw: list[dict], seg_raw: list[dict]) -> dict:
+def cargar_balanza(ruta: Path) -> dict:
+    if ruta.exists():
+        return json.loads(ruta.read_text(encoding="utf-8"))
+    return {}
+
+
+def preparar(posts_raw: list[dict], seg_raw: list[dict], balanza: dict | None = None) -> dict:
     """Arma el DATA que se hornea en la página. Función pura (sin base de datos ni archivos)."""
+    balanza = balanza or {}
     seg = {s["mes"]: s["seguidores"] for s in seg_raw}
     seg_actual = seg.get(max(seg)) if seg else None
     posts, med, umbral = clasificar(posts_raw)
+    for p in posts:
+        b = balanza.get(p["codigo"])
+        p["balanza"] = b if (b and (p["comentarios"] or 0) > BALANZA_MIN_COMENTARIOS) else None
     meses_con = sorted({p["mes"] for p in posts})
     scopes = scopes_de(meses_con)
     kpis = {sc["id"]: kpis_scope(posts, sc["id"], meses_con, seg, seg_actual) for sc in scopes}
@@ -175,13 +187,14 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dsn", default="postgresql:///auntjemima")
     ap.add_argument("--salida", default="index.html")
+    ap.add_argument("--balanza", default="config/balanza.json")
     a = ap.parse_args()
 
     posts_raw = q(a.dsn, "select codigo, mes, fecha, tipo, coalesce(likes,0) likes, "
                          "coalesce(comentarios,0) comentarios, reproducciones, es_colaboracion, "
                          "colaboradores, url from publicaciones order by fecha")
     seg_raw = q(a.dsn, "select mes, seguidores from seguidores_mes where red='instagram'")
-    data = preparar(posts_raw, seg_raw)
+    data = preparar(posts_raw, seg_raw, cargar_balanza(Path(a.balanza)))
     Path(a.salida).write_text(PLANTILLA.replace("/*DATA*/null", json.dumps(data, ensure_ascii=False)), encoding="utf-8")
     print(f"index.html generado · {len(data['posts'])} publicaciones · "
           f"scopes {[s['id'] for s in data['scopes']]} · seguidores dic {data['cuenta']['seguidores_actual']}")
@@ -202,128 +215,142 @@ PLANTILLA = r"""<!doctype html>
 <style>
 :root{
   --rojo:#D81E1E; --rojo-d:#A5141A; --crema:#FBF4E8; --surface:#FFFFFF;
-  --ink:#241611; --ink2:#6E5A4C; --dorado:#C98A12; --sirope:#A8551A;
-  --line:#ECDFC9; --up:#2F7D4F; --down:#C0392B; --radius:12px;
+  --ink:#241611; --ink2:#6E5A4C; --dorado:#C98A12; --sirope:#A8551A; --line:#ECDFC9;
+  --pos:#2E7D4F; --neu:#B9A68C; --neg:#C24234; --up:#2E7D4F; --down:#C24234; --radius:12px;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --crema:#1C140D; --surface:#271C12; --ink:#F4E9DB; --ink2:#C2AD97;
   --rojo:#F0564E; --rojo-d:#F3978F; --line:#3A2C1D; --dorado:#E7B24A; --sirope:#D58A48;
+  --pos:#5DAE79; --neu:#9A876E; --neg:#E0796C; --up:#5DAE79; --down:#E0796C;
 }}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--crema);color:var(--ink);
-  font-family:"Hanken Grotesk",system-ui,sans-serif;line-height:1.5;font-size:16px}
-.wrap{max-width:1040px;margin:0 auto;padding:0 20px}
-h1,h2,h3{font-family:"Libre Franklin",Arial,sans-serif;font-weight:800;line-height:1.1;margin:0}
+  font-family:"Hanken Grotesk",system-ui,sans-serif;line-height:1.55;font-size:16px}
+.wrap{max-width:1060px;margin:0 auto;padding:0 22px}
+h1,h2,h3{font-family:"Libre Franklin",Arial,sans-serif;font-weight:800;line-height:1.12;margin:0}
 a{color:inherit}
+.ig{width:1em;height:1em;vertical-align:-.12em;flex:0 0 auto}
 
-/* Hero */
-.hero{background:linear-gradient(165deg, var(--rojo) 0%, var(--rojo-d) 100%);color:#FFF4F0}
-.hero .wrap{padding:24px 20px 28px}
-.topbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-.logo{width:54px;height:54px;border-radius:50%;object-fit:cover;background:#fff;
-  border:2px solid rgba(255,255,255,.65);flex:0 0 auto}
-.brand{font-family:"Libre Franklin";font-weight:800;font-size:clamp(1.7rem,4.5vw,2.5rem);letter-spacing:-.01em;color:#fff}
-.brand span{display:block;font-family:"Hanken Grotesk";font-weight:600;font-size:.76rem;letter-spacing:.12em;
-  text-transform:uppercase;color:#FAD4CF;margin-top:3px}
-.cuenta{margin-left:auto;text-align:right;font-size:.9rem;color:#F7C9C3}
-.cuenta b{display:block;font-size:1.1rem;color:#fff;font-family:"Libre Franklin";font-weight:800}
-.lede{margin:18px 0 4px;max-width:62ch;font-size:1.02rem;color:#FBE4E0}
-.meses{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
-.meses button{font:600 .9rem "Hanken Grotesk";color:#FFF0ED;background:rgba(255,255,255,.12);
-  border:1px solid rgba(255,255,255,.32);padding:8px 15px;border-radius:999px;cursor:pointer;transition:background .15s}
-.meses button:hover{background:rgba(255,255,255,.22)}
-.meses button[aria-selected="true"]{background:#fff;color:var(--rojo-d);border-color:#fff}
+/* Encabezado compacto */
+.hero{background:linear-gradient(120deg, var(--rojo) 0%, var(--rojo-d) 100%);color:#FFF4F0}
+.hero .wrap{padding:16px 22px 18px}
+.topbar{display:flex;align-items:center;gap:12px}
+.logo{width:42px;height:42px;border-radius:50%;object-fit:cover;background:#fff;
+  border:2px solid rgba(255,255,255,.7);flex:0 0 auto}
+.brand{font-family:"Libre Franklin";font-weight:800;font-size:1.5rem;letter-spacing:-.01em;color:#fff;
+  display:flex;align-items:center;gap:9px}
+.brand .sub{font-family:"Hanken Grotesk";font-weight:500;font-size:.8rem;color:#FAD4CF;
+  display:flex;align-items:center;gap:5px}
+.cuenta{margin-left:auto;display:flex;align-items:center;gap:7px;font-size:.9rem;color:#FBE0DC;white-space:nowrap}
+.cuenta b{color:#fff;font-weight:700}
+.lede{margin:12px 0 0;max-width:52ch;font-size:.95rem;color:#FBE4E0}
+/* Selector de mes */
+.barra{display:flex;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap}
+.barra .et{font-size:.72rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#F7C9C3}
+.seg{display:inline-flex;background:rgba(0,0,0,.14);border-radius:999px;padding:3px}
+.seg button{font:600 .86rem "Hanken Grotesk";color:#FFE7E3;background:transparent;border:0;
+  padding:7px 14px;border-radius:999px;cursor:pointer;white-space:nowrap}
+.seg button[aria-selected="true"]{background:#fff;color:var(--rojo-d)}
 
-section{padding:32px 0}
-.eyebrow{font-family:"Libre Franklin";font-weight:700;color:var(--rojo);font-size:.78rem;
-  letter-spacing:.1em;text-transform:uppercase;margin-bottom:6px}
-.h2{font-size:clamp(1.35rem,3.2vw,1.85rem);margin-bottom:4px}
-.note{color:var(--ink2);font-size:.93rem;margin:.3em 0 0}
+section{padding:28px 0}
+.eyebrow{font-family:"Libre Franklin";font-weight:700;color:var(--rojo);font-size:.75rem;
+  letter-spacing:.11em;text-transform:uppercase;margin-bottom:5px}
+.h2{font-size:1.5rem;margin-bottom:3px}
+.note{color:var(--ink2);font-size:.9rem;margin:.3em 0 0}
 
-/* KPIs */
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:13px;margin-top:18px}
-.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:15px 17px}
-.kpi .n{font-family:"Libre Franklin";font-weight:800;font-size:1.8rem;letter-spacing:-.02em;line-height:1}
-.kpi .l{color:var(--ink2);font-size:.78rem;font-weight:600;margin-top:7px;text-transform:uppercase;letter-spacing:.05em}
-.kpi .d{font-size:.8rem;font-weight:700;margin-top:6px}
+/* KPIs en una sola línea */
+.kpis{display:flex;gap:11px;margin-top:16px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
+.kpi{flex:1 1 0;min-width:132px;background:var(--surface);border:1px solid var(--line);
+  border-radius:var(--radius);padding:14px 15px}
+.kpi .n{font-family:"Libre Franklin";font-weight:800;font-size:1.55rem;letter-spacing:-.02em;line-height:1}
+.kpi .l{color:var(--ink2);font-size:.73rem;font-weight:600;margin-top:6px;text-transform:uppercase;letter-spacing:.04em}
+.kpi .d{font-size:.76rem;font-weight:700;margin-top:5px}
 .d.up{color:var(--up)} .d.down{color:var(--down)} .d.flat{color:var(--ink2)}
-.kpi.wide{grid-column:span 2}
-@media(max-width:520px){.kpi.wide{grid-column:span 1}}
 
-/* Hallazgos */
-.hallazgos{margin-top:18px;background:var(--surface);border:1px solid var(--line);
-  border-left:4px solid var(--rojo);border-radius:var(--radius);padding:16px 20px}
-.hallazgos h3{font-size:1rem;color:var(--rojo-d);margin-bottom:8px}
-.hallazgos ul{margin:0;padding-left:18px}
-.hallazgos li{margin:6px 0;font-size:.96rem}
+/* Hallazgos en párrafo */
+.hallazgos{margin-top:16px;background:var(--surface);border:1px solid var(--line);
+  border-left:4px solid var(--rojo);border-radius:var(--radius);padding:15px 20px}
+.hallazgos h3{font-size:.95rem;color:var(--rojo-d);margin-bottom:5px}
+.hallazgos p{margin:0;font-size:.97rem}
 
-/* Posts */
-.posts{display:grid;grid-template-columns:repeat(auto-fill,minmax(228px,1fr));gap:16px;margin-top:18px}
+/* Publicaciones */
+.posts{display:grid;grid-template-columns:repeat(auto-fill,minmax(236px,1fr));gap:16px;margin-top:6px}
 .post{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;display:flex;flex-direction:column}
-.post .ph{aspect-ratio:1/1;background:#EADCC3 center/cover no-repeat;position:relative;display:block}
-.post .tag{position:absolute;top:10px;left:10px;font:700 .72rem "Hanken Grotesk";padding:4px 9px;border-radius:999px;color:#fff;background:var(--ink)}
-.post .tag.colab{background:var(--dorado);color:#2a1c05} .post .tag.atip{background:var(--sirope)}
-.post .bd{padding:12px 14px 14px;display:flex;flex-direction:column;gap:9px;flex:1}
-.post .meta{display:flex;justify-content:space-between;color:var(--ink2);font-size:.82rem;font-weight:600}
-.post .nums{display:flex;gap:16px;flex-wrap:wrap}
-.post .nums b{font-family:"Libre Franklin";font-weight:800;font-size:1.1rem;display:block;line-height:1}
-.post .nums span{color:var(--ink2);font-size:.75rem}
-.post .colab-con{font-size:.82rem;color:var(--sirope);font-weight:700}
-.post .link{margin-top:auto;font-weight:700;font-size:.85rem;color:var(--rojo);text-decoration:none;display:inline-flex;gap:5px;align-items:center}
-.post .link:hover{text-decoration:underline}
-.empty{background:var(--surface);border:1px dashed var(--line);border-radius:var(--radius);padding:24px;color:var(--ink2);text-align:center;margin-top:18px}
-.aparte{border-top:2px solid var(--line)}
-.why{background:rgba(216,30,30,.06);border:1px solid var(--line);border-radius:var(--radius);padding:12px 16px;margin-top:12px;font-size:.9rem;color:var(--ink2)}
-.why b{color:var(--ink)}
+.ph{aspect-ratio:1/1;background:#EADCC3 center/cover no-repeat;position:relative;display:block}
+.tag{position:absolute;top:10px;left:10px;font:700 .72rem "Hanken Grotesk";padding:4px 9px;border-radius:999px;color:#fff;background:var(--ink)}
+.tag.colaboracion{background:var(--dorado);color:#2a1c05} .tag.atipica{background:var(--sirope)}
+.ph .iglabel{position:absolute;bottom:9px;right:9px;color:#fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6));font-size:20px}
+.bd{padding:12px 14px 14px;display:flex;flex-direction:column;gap:9px;flex:1}
+.meta{display:flex;justify-content:space-between;color:var(--ink2);font-size:.82rem;font-weight:600}
+.nums{display:flex;gap:16px;flex-wrap:wrap}
+.nums b{font-family:"Libre Franklin";font-weight:800;font-size:1.08rem;display:block;line-height:1}
+.nums span{color:var(--ink2);font-size:.74rem}
+.colab-con{font-size:.82rem;color:var(--sirope);font-weight:700}
+/* Balanza de opinión */
+.balanza{border-top:1px solid var(--line);padding-top:9px;margin-top:2px}
+.balanza .t{font-size:.76rem;font-weight:700;color:var(--ink2);text-transform:uppercase;letter-spacing:.04em;margin-bottom:5px}
+.barra-op{display:flex;height:8px;border-radius:999px;overflow:hidden;background:var(--line)}
+.barra-op i{display:block}
+.barra-op .p{background:var(--pos)} .barra-op .m{background:var(--neu)} .barra-op .g{background:var(--neg)}
+.balanza .r{font-size:.84rem;margin-top:6px;color:var(--ink)}
+.link{margin-top:auto;font-weight:700;font-size:.85rem;color:var(--rojo);text-decoration:none;display:inline-flex;gap:5px;align-items:center}
+.link:hover{text-decoration:underline}
 
-footer{border-top:1px solid var(--line);margin-top:8px}
-footer .wrap{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:20px;color:var(--ink2);font-size:.85rem}
-footer img{height:26px}
+/* Categorías */
+.cats{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:16px}
+.cat{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:15px 17px}
+.cat .k{font-family:"Libre Franklin";font-weight:800;font-size:1.3rem}
+.cat .nm{font-weight:700;margin:2px 0 4px} .cat.t .nm{color:var(--ink)} .cat.a .nm{color:var(--sirope)} .cat.c .nm{color:var(--dorado)}
+.cat .ds{font-size:.86rem;color:var(--ink2)}
+
+footer{border-top:1px solid var(--line);margin-top:6px}
+footer .wrap{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:18px 22px;color:var(--ink2);font-size:.85rem}
+footer img{height:24px}
 .byd{margin-left:auto;font-family:"Libre Franklin";font-weight:800;color:var(--rojo-d);font-size:1rem}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]) footer img{filter:brightness(0) invert(1);opacity:.8}}
 </style>
 </head>
 <body>
+<svg style="display:none"><symbol id="ig" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.16c3.2 0 3.58.01 4.85.07 1.17.05 1.8.25 2.23.41.56.22.96.48 1.38.9.42.42.68.82.9 1.38.16.42.36 1.06.41 2.23.06 1.27.07 1.65.07 4.85s-.01 3.58-.07 4.85c-.05 1.17-.25 1.8-.41 2.23-.22.56-.48.96-.9 1.38-.42.42-.82.68-1.38.9-.42.16-1.06.36-2.23.41-1.27.06-1.65.07-4.85.07s-3.58-.01-4.85-.07c-1.17-.05-1.8-.25-2.23-.41a3.7 3.7 0 0 1-1.38-.9 3.7 3.7 0 0 1-.9-1.38c-.16-.42-.36-1.06-.41-2.23C2.17 15.58 2.16 15.2 2.16 12s.01-3.58.07-4.85c.05-1.17.25-1.8.41-2.23.22-.56.48-.96.9-1.38.42-.42.82-.68 1.38-.9.42-.16 1.06-.36 2.23-.41C8.42 2.17 8.8 2.16 12 2.16M12 0C8.74 0 8.33.01 7.05.07 5.78.13 4.9.33 4.14.63c-.79.3-1.46.72-2.12 1.38A5.86 5.86 0 0 0 .63 4.14c-.3.76-.5 1.64-.56 2.91C.01 8.33 0 8.74 0 12s.01 3.67.07 4.95c.06 1.27.26 2.15.56 2.91.3.79.72 1.46 1.38 2.12.66.66 1.33 1.08 2.12 1.38.76.3 1.64.5 2.91.56C8.33 23.99 8.74 24 12 24s3.67-.01 4.95-.07c1.27-.06 2.15-.26 2.91-.56a5.86 5.86 0 0 0 2.12-1.38 5.86 5.86 0 0 0 1.38-2.12c.3-.76.5-1.64.56-2.91.06-1.28.07-1.69.07-4.95s-.01-3.67-.07-4.95c-.06-1.27-.26-2.15-.56-2.91a5.86 5.86 0 0 0-1.38-2.12A5.86 5.86 0 0 0 19.86.63c-.76-.3-1.64-.5-2.91-.56C15.67.01 15.26 0 12 0m0 5.84A6.16 6.16 0 1 0 18.16 12 6.16 6.16 0 0 0 12 5.84M12 16a4 4 0 1 1 4-4 4 4 0 0 1-4 4m6.41-10.85a1.44 1.44 0 1 0 1.44 1.44 1.44 1.44 0 0 0-1.44-1.44"/></symbol></svg>
+
 <header class="hero">
   <div class="wrap">
     <div class="topbar">
       <img class="logo" id="logo" src="/assets/logo-auntjemima.jpg" alt="Aunt Jemima">
-      <div class="brand">Aunt Jemima<span>Redes orgánicas · Instagram</span></div>
-      <div class="cuenta">@<span id="handle"></span><b id="seg"></b>seguidores (dic)</div>
+      <div class="brand">Aunt Jemima
+        <span class="sub"><svg class="ig" aria-hidden="true"><use href="#ig"/></svg> Redes orgánicas</span>
+      </div>
+      <div class="cuenta"><svg class="ig" aria-hidden="true"><use href="#ig"/></svg>@<span id="handle"></span> · <b id="seg"></b>&nbsp;seg. (dic)</div>
     </div>
     <p class="lede" id="lede"></p>
-    <div class="meses" id="meses" role="tablist" aria-label="Mes"></div>
+    <div class="barra">
+      <span class="et">Mes</span>
+      <div class="seg" id="meses" role="tablist" aria-label="Mes"></div>
+    </div>
   </div>
 </header>
 
 <main class="wrap">
   <section>
-    <div class="eyebrow">Panorama</div>
-    <h2 class="h2">Desempeño orgánico <span id="scope-lbl"></span></h2>
-    <p class="note">Solo publicaciones típicas (orgánicas). Las atípicas y las colaboraciones se muestran aparte.</p>
+    <div class="eyebrow">Panorama orgánico</div>
+    <h2 class="h2">Desempeño <span id="scope-lbl"></span></h2>
+    <p class="note">La cabecera usa solo publicaciones típicas (orgánicas); las atípicas y colaboraciones no cuentan aquí.</p>
     <div class="kpis" id="kpis"></div>
-    <div class="hallazgos"><h3>Hallazgos</h3><ul id="hallazgos"></ul></div>
+    <div class="hallazgos"><h3>Hallazgos</h3><p id="hallazgos"></p></div>
   </section>
 
   <section>
-    <div class="eyebrow">Publicaciones típicas</div>
-    <h2 class="h2">Lo orgánico del período</h2>
-    <div id="tipicas"></div>
+    <div class="eyebrow">Publicaciones</div>
+    <h2 class="h2">Todo lo publicado <span id="scope-lbl2"></span></h2>
+    <p class="note">Cada pieza marcada por categoría. La balanza de opinión aparece solo cuando hay más de 10 comentarios.</p>
+    <div id="publicaciones"></div>
   </section>
 
-  <section class="aparte">
-    <div class="eyebrow">Fuera del orgánico típico</div>
-    <h2 class="h2">Atípicas · probable pauta</h2>
-    <div class="why" id="why-atip"></div>
-    <div id="atipicas"></div>
-  </section>
-
-  <section class="aparte">
-    <div class="eyebrow">Fuera del orgánico típico</div>
-    <h2 class="h2">Colaboraciones con creadores</h2>
-    <p class="note">Contenido publicado por un creador con Aunt Jemima como coautora. Se marca aparte del orgánico propio.</p>
-    <div id="colaboraciones"></div>
+  <section>
+    <div class="eyebrow">Categorías</div>
+    <h2 class="h2">Cómo se clasifican</h2>
+    <div class="cats" id="cats"></div>
   </section>
 </main>
 
@@ -340,68 +367,80 @@ const DATA = /*DATA*/null;
 const $ = s => document.querySelector(s);
 const fmt = n => (n==null) ? "n/d" : n.toLocaleString("es-CO");
 const TIPO = {video:"Reel/Video", imagen:"Imagen", carrusel:"Carrusel"};
+const CAT = {tipica:"Típica", atipica:"Atípica · pauta", colaboracion:"Colaboración"};
+const IG = '<svg class="ig" aria-hidden="true"><use href="#ig"/></svg>';
 
 function deltaHtml(d){
   if(d==null) return "";
-  const cls = d>0?"up":(d<0?"down":"flat");
-  const s = d>0?"▲ +":(d<0?"▼ ":"= ");
+  const cls = d>0?"up":(d<0?"down":"flat"), s = d>0?"▲ +":(d<0?"▼ ":"= ");
   return `<div class="d ${cls}">${s}${Math.abs(d)}% vs mes anterior</div>`;
 }
+function balanzaHtml(b){
+  if(!b) return "";
+  const tot = Math.max(b.pos+b.neu+b.neg,1);
+  const w = x => (x/tot*100).toFixed(1)+"%";
+  return `<div class="balanza"><div class="t">Balanza de opinión · ${fmt(b.pos+b.neu+b.neg)} comentarios leídos</div>
+    <div class="barra-op"><i class="p" style="width:${w(b.pos)}"></i><i class="m" style="width:${w(b.neu)}"></i><i class="g" style="width:${w(b.neg)}"></i></div>
+    <div class="r">${b.resumen}</div></div>`;
+}
 function postCard(p){
-  const tag = p.colaboracion ? `<span class="tag colab">Colaboración</span>`
-            : (p.atipico ? `<span class="tag atip">Atípica</span>` : `<span class="tag">${TIPO[p.tipo]}</span>`);
   const views = (p.tipo==="video" && p.reproducciones!=null)
       ? `<div><b>${fmt(p.reproducciones)}</b><span>reproducciones</span></div>` : "";
   const colab = p.colaboracion ? `<div class="colab-con">con @${p.colaboradores.join(", @")}</div>` : "";
   return `<div class="post">
-    <a class="ph" href="${p.url}" target="_blank" rel="noopener" style="background-image:url('${p.img}')" aria-label="Abrir en Instagram">${tag}</a>
+    <a class="ph" href="${p.url}" target="_blank" rel="noopener" style="background-image:url('${p.img}')" aria-label="Abrir en Instagram">
+      <span class="tag ${p.categoria}">${CAT[p.categoria]}</span><span class="iglabel">${IG}</span></a>
     <div class="bd">
       <div class="meta"><span>${p.fechaLabel}</span><span>${TIPO[p.tipo]}</span></div>
       <div class="nums">
         <div><b>${fmt(p.likes)}</b><span>me gusta</span></div>
         <div><b>${fmt(p.comentarios)}</b><span>comentarios</span></div>
         ${views}
-      </div>${colab}
-      <a class="link" href="${p.url}" target="_blank" rel="noopener">Ver en Instagram ↗</a>
+      </div>${colab}${balanzaHtml(p.balanza)}
+      <a class="link" href="${p.url}" target="_blank" rel="noopener">${IG} Ver en Instagram ↗</a>
     </div></div>`;
-}
-function grid(arr, vacio){
-  if(!arr.length) return `<div class="empty">${vacio}</div>`;
-  return `<div class="posts">${arr.map(postCard).join("")}</div>`;
 }
 
 function render(scope){
   const k = DATA.kpis[scope];
   const sc = DATA.scopes.find(s=>s.id===scope);
   const posts = scope==="todo" ? DATA.posts : DATA.posts.filter(p=>p.mes===scope);
-  const tip = posts.filter(p=>!p.atipico && !p.colaboracion);
-  const ati = posts.filter(p=>p.atipico && !p.colaboracion);
-  const col = posts.filter(p=>p.colaboracion);
+  const lbl = scope==="todo" ? "· jun a dic 2026" : "· "+sc.label;
+  $("#scope-lbl").textContent = lbl; $("#scope-lbl2").textContent = lbl;
 
-  $("#scope-lbl").textContent = scope==="todo" ? "· jun a dic 2026" : "· "+sc.label;
   const tiles = [
-    ["Publicaciones", k.publicaciones, null, "wide"],
+    ["Publicaciones", k.publicaciones, null],
     ["Me gusta", k.likes, k.deltas.likes],
     ["Comentarios", k.comentarios, k.deltas.comentarios],
     ["Interacciones", k.interacciones, k.deltas.interacciones],
     ["Reproducciones", k.reproducciones, null],
     ["Seguidores", k.seguidores, null],
   ];
-  $("#kpis").innerHTML = tiles.map(([l,n,d,cls])=>`
-    <div class="kpi ${cls||""}"><div class="n">${fmt(n)}</div><div class="l">${l}</div>${(d!=null)?deltaHtml(d):""}</div>`).join("");
-  $("#hallazgos").innerHTML = (DATA.hallazgos[scope]||[]).map(t=>`<li>${t}</li>`).join("");
+  $("#kpis").innerHTML = tiles.map(([l,n,d])=>`
+    <div class="kpi"><div class="n">${fmt(n)}</div><div class="l">${l}</div>${(d!=null)?deltaHtml(d):""}</div>`).join("");
+  $("#hallazgos").textContent = DATA.hallazgos[scope] || "";
 
-  $("#tipicas").innerHTML = grid(tip,"No hubo publicaciones típicas en este período.");
-  $("#atipicas").innerHTML = grid(ati,"Sin publicaciones atípicas en este período.");
-  $("#colaboraciones").innerHTML = grid(col,"Sin colaboraciones con creadores en este período.");
-  $("#why-atip").innerHTML = `<b>Regla:</b> una publicación es atípica (probable pauta) cuando sus interacciones superan 5× la mediana del período — mediana ${fmt(DATA.umbral.mediana)}, umbral <b>${fmt(DATA.umbral.valor)}</b>. No entran en el panorama ni en el orgánico típico.`;
+  $("#publicaciones").innerHTML = posts.length
+    ? `<div class="posts">${posts.map(postCard).join("")}</div>`
+    : `<p class="note">No hubo publicaciones en este período.</p>`;
+
+  const cnt = c => posts.filter(p=>p.categoria===c).length;
+  const cols = posts.flatMap(p=>p.colaboracion?p.colaboradores:[]);
+  const cats = [
+    ["t","Típicas","Publicaciones orgánicas de la marca. Son la base del panorama.", cnt("tipica")],
+    ["a","Atípicas · pauta",`Interacciones > 5× la mediana del período (umbral ${fmt(DATA.umbral.valor)}). Probable pauta; se muestran aparte.`, cnt("atipica")],
+    ["c","Colaboraciones",`Publicadas por un creador con la marca de coautora${cols.length?" ("+[...new Set(cols)].map(c=>"@"+c).join(", ")+")":""}.`, cnt("colaboracion")],
+  ];
+  $("#cats").innerHTML = cats.map(([cls,nm,ds,n])=>`
+    <div class="cat ${cls}"><div class="k">${n}</div><div class="nm">${nm}</div><div class="ds">${ds}</div></div>`).join("");
+
   document.querySelectorAll("#meses button").forEach(b=>b.setAttribute("aria-selected", b.dataset.id===scope));
 }
 
 (function init(){
   $("#handle").textContent = DATA.cuenta.handle;
   $("#seg").textContent = fmt(DATA.cuenta.seguidores_actual);
-  $("#lede").textContent = "Lo que publicó la marca en Instagram entre junio y diciembre de 2026, con datos públicos capturados por nosotros. Elige un mes para ver su detalle.";
+  $("#lede").textContent = "Lo que publicó Aunt Jemima en Instagram entre junio y diciembre de 2026, con datos públicos capturados por nosotros.";
   $("#meses").innerHTML = DATA.scopes.map(s=>`<button role="tab" data-id="${s.id}" aria-selected="false">${s.label}</button>`).join("");
   $("#meses").addEventListener("click", e=>{ const b=e.target.closest("button"); if(b) render(b.dataset.id); });
   $("#logo").addEventListener("error", ()=>{ $("#logo").style.display="none"; });

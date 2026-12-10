@@ -1,0 +1,8 @@
+{
+  "_descripcion": "Balanza de opinión por publicación (solo >10 comentarios). Clasificación hecha por Claude leyendo los comentarios públicos capturados el 2026-12-10. pos=a favor, neu=neutral/participación, neg=en contra.",
+  "DZXwTVmA3Yq": {"pos": 44, "neu": 34, "neg": 2, "resumen": "Mayormente positiva: entusiasmo por el kit de cumpleaños y muchas etiquetas para participar. Aparece un reclamo aislado por un envío y algún comentario político ajeno a la marca."},
+  "DZYgD6SirPB": {"pos": 25, "neu": 5, "neg": 0, "resumen": "Muy positiva: la comunidad comparte sus propias recetas con la mezcla y elogia el sabor y la facilidad de preparación."},
+  "DaQWH9IAzRy": {"pos": 10, "neu": 8, "neg": 8, "resumen": "Dividida: varios agradecen haber recibido su premio, pero otros reclaman que el regalo no llegó o que no los contactaron tras participar."},
+  "DZGkfhagD5j": {"pos": 8, "neu": 10, "neg": 0, "resumen": "Positiva y lúdica: respuestas con emojis proponiendo ingredientes y toppings; sin críticas."},
+  "DfYF4PXxpEG": {"pos": 9, "neu": 4, "neg": 0, "resumen": "Positiva: elogios al desayuno y antojo por la receta; algún comentario en tono de broma."}
+}
