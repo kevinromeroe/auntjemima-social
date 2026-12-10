@@ -329,6 +329,33 @@ footer .wrap{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:20p
 .foot-dl{margin-left:auto;display:inline-flex;align-items:center}
 .foot-dl img{height:26px;width:auto;display:block}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]) footer img{filter:brightness(0) invert(1)}}
+
+/* Botón de descarga de PDF */
+.sec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.pdfbtn{background:var(--rojo);color:#fff;font:700 .9rem "Hanken Grotesk";text-decoration:none;
+  padding:10px 18px;border-radius:999px;display:inline-flex;align-items:center;gap:7px;white-space:nowrap;
+  box-shadow:0 2px 8px rgba(216,30,30,.25);transition:background .15s}
+.pdfbtn:hover{background:var(--rojo-d)}
+
+/* Impresión / PDF (A4 horizontal, server-side) */
+@media print{
+  @page{size:A4 landscape;margin:11mm}
+  :root{--crema:#fff;--surface:#fff}
+  body{background:#fff;font-size:11.5px}
+  .barra, #pdfbtn, .link, .ph .iglabel{display:none !important}
+  .wrap{max-width:none;padding:0}
+  .hero{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .hero .wrap{padding:10mm 8mm}
+  main.wrap{padding:0 8mm}
+  section{padding:12px 0;break-inside:avoid}
+  .logo{width:96px;height:96px}
+  .brand{font-size:1.7rem}
+  .kpis{overflow:visible;flex-wrap:nowrap}
+  .posts{grid-template-columns:repeat(4,1fr)}
+  .post,.kpi,.cat,.hallazgos{break-inside:avoid;box-shadow:none}
+  .barra-op i, .tag, .hero{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  footer{break-inside:avoid}
+}
 </style>
 </head>
 <body>
@@ -354,8 +381,13 @@ footer .wrap{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:20p
 
 <main class="wrap">
   <section>
-    <div class="eyebrow">Panorama orgánico</div>
-    <h2 class="h2">Desempeño <span id="scope-lbl"></span></h2>
+    <div class="sec-head">
+      <div>
+        <div class="eyebrow">Panorama orgánico</div>
+        <h2 class="h2">Desempeño <span id="scope-lbl"></span></h2>
+      </div>
+      <a id="pdfbtn" class="pdfbtn" href="#" download>Descargar PDF ↓</a>
+    </div>
     <p class="note">La cabecera usa solo publicaciones típicas (orgánicas); las atípicas y colaboraciones no cuentan aquí.</p>
     <div class="kpis" id="kpis"></div>
     <div class="hallazgos"><h3>Hallazgos</h3><p id="hallazgos"></p></div>
@@ -439,6 +471,10 @@ function render(scope){
   $("#kpis").innerHTML = tiles.map(([l,n,d])=>`
     <div class="kpi"><div class="n">${fmt(n)}</div><div class="l">${l}</div>${(d!=null)?deltaHtml(d):""}</div>`).join("");
   $("#hallazgos").textContent = DATA.hallazgos[scope] || "";
+  const pb = $("#pdfbtn");
+  pb.setAttribute("href", "pdf/"+scope+".pdf");
+  pb.setAttribute("download", "aunt-jemima-"+(scope==="todo"?"periodo":scope)+".pdf");
+  pb.textContent = "Descargar PDF · "+(sc.corto)+" ↓";
 
   $("#publicaciones").innerHTML = posts.length
     ? `<div class="posts">${posts.map(postCard).join("")}</div>`
