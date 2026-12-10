@@ -22,6 +22,14 @@ Esquema del worker del Creator Scorecard. Consultas de visitante (sin sesión), 
 Por publicación: fecha, tipo, likes, comentarios, reproducciones, colaboradores e imagen.
 Por cuenta: seguidores exactos al cierre de cada mes (nunca redondeados).
 
+**Comando (en el OptiPlex, con el venv que tiene patchright):**
+```
+~/ops/ig-comentarios/.venv/bin/python -I scripts/capturar.py --desde 2026-06-01 --ingestar
+```
+`capturar.py` orquesta perfil + publicaciones + vistas, guarda crudos sin sobrescribir en
+`~/datos/clientes/aunt-jemima/instagram/crudos/<fecha>/` y, con `--ingestar`, carga a la base con `ingest.py`.
+La ingesta tiene el candado: si perfil o publicaciones fallan, no toca la base.
+
 **Límites honestos de Instagram sin sesión:**
 - Reproducciones solo existen en reels/videos; fotos y carruseles no tienen (no es dato faltante).
 - Seguidores históricos no se recuperan: exactos desde **diciembre 2026**; jun–nov quedan **"n/d"**.
@@ -66,4 +74,9 @@ Por cuenta: seguidores exactos al cierre de cada mes (nunca redondeados).
   (`https://auntjemima.datalitica.com.co`, `noindex`). Sin Apify, sin "diagnóstico", FB/TikTok listas pero off.
 - **Fase 3 (10-dic-2026):** base **PostgreSQL local `auntjemima`** creada con el esquema (`db/schema.sql`);
   cuenta `@auntjemimacol` registrada. `auntjemima` agregado a `NOMBRES` en `~/ops/visitas.py`.
-- **Pendiente:** captura en el OptiPlex (Fase 4), backfill jun–dic (Fase 5), diseño (Fase 6), PDF y rutina (Fase 7).
+- **Fase 4–5 (10-dic-2026):** captura en el OptiPlex SIN Apify lista y validada (`scripts/capturar.py`,
+  `vistas.py`, `ingest.py` + `tests/test_ingest.py`). Backfill jun–dic cargado: **8 publicaciones**,
+  seguidores dic = **598**, reproducciones de los 3 videos, 2 colaboraciones (@b.eats___, @alessandrolopezt_).
+  Meses con contenido: jun (6), jul (1), nov (1); ago/sep/oct/dic sin publicaciones.
+- **Decisión 10-dic:** el selector de meses muestra **solo meses con publicaciones** (jun, jul, nov hoy).
+- **Pendiente:** diseño con aprobación de Kevin (Fase 6), build del HTML, PDF por mes y rutina mensual (Fase 7).
